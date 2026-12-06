@@ -1,298 +1,201 @@
-# AI 超级智能体项目
+# AI 超级智能体（yu-ai-agent）
+
+基于 Spring AI + Spring AI Alibaba 的 AI 应用实战项目，包含一个支持 RAG 知识库与工具调用的 **AI 恋爱大师**、一个基于 ReAct 模式自主规划的 **AI 超级智能体**，以及配套的 Vue 3 前端和一个图片搜索 MCP 服务。
+
+> 作者：张三李四
+
+## 功能模块
+
+- **AI 恋爱大师**：多轮对话、基于文件（Kryo）的对话记忆持久化、本地 / PgVector / 云知识库三种 RAG 方案、查询重写与多查询扩展、结构化恋爱报告、SSE 流式输出、工具调用与 MCP 服务调用。
+- **AI 超级智能体（YxyManus）**：ReAct 循环推理，最多 20 步，按需选择工具完成搜索、抓取、下载、写文件、生成 PDF 等任务，直到调用终止工具结束。
+- **工具集**：联网搜索（SearchAPI）、网页抓取（Jsoup）、资源下载、文件读写、终端命令、PDF 生成（iText）、终止任务。
+- **MCP 图片搜索服务**：把 Pexels 图片搜索封装为标准 MCP Server，支持 SSE 与 stdio 两种接入方式。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    U[浏览器] --> FE[Vue 3 前端<br/>5173]
+    FE -->|REST / SSE| BE[Spring Boot 后端<br/>8123 /api]
+    BE --> LA[AI 恋爱大师 LoveApp]
+    BE --> MA[AI 超级智能体 YxyManus]
+    LA --> DSM[DashScope / 通义千问]
+    LA --> OL[Ollama 本地模型]
+    LA --> PG[(PgVector 向量库)]
+    LA --> MEM[Kryo 文件对话记忆]
+    MA --> T[工具集<br/>搜索 / 抓取 / 下载 / 文件 / 终端 / PDF]
+    BE -->|MCP Client| MCP[图片搜索 MCP Server<br/>8127 或 stdio]
+    MCP --> PX[Pexels API]
+    T --> NET[第三方接口]
+```
+
+## 仓库结构
+
+```text
+yu-ai-agent/
+├── src/main/java/com/yxy/yxyaiagent/
+│   ├── agent/                 # BaseAgent、ReActAgent、ToolCallAgent、YxyManus
+│   ├── advisor/               # 日志 Advisor、ReReading Advisor
+│   ├── app/                   # LoveApp 恋爱大师应用
+│   ├── chatmemory/            # 基于 Kryo 的文件对话记忆
+│   ├── controller/            # AiController、HealthController
+│   ├── rag/                   # 文档加载、向量存储、查询增强、重写
+│   ├── tools/                 # 搜索、抓取、下载、文件、终端、PDF、终止
+│   ├── config/                # CORS 配置
+│   ├── constant/              # 文件路径常量
+│   └── demo/                  # 四种大模型接入与 RAG 演示
+├── src/main/resources/
+│   ├── application.yml        # 主配置
+│   ├── application-prod.yml   # 生产配置
+│   ├── mcp-servers.json       # stdio MCP 服务注册
+│   └── document/              # 恋爱知识库 Markdown
+├── src/test/java/             # 单元测试
+├── yu-ai-agent-frontend/      # Vue 3 + Vite 前端
+├── yu-image-search-mcp-server/# 图片搜索 MCP 服务
+└── Dockerfile                 # 后端镜像构建
+```
+
+## 技术栈
+
+| 层次 | 选型 |
+| --- | --- |
+| 语言与框架 | Java 21、Spring Boot 3.4、Maven |
+| AI 框架 | Spring AI 1.0、Spring AI Alibaba、LangChain4j（DashScope） |
+| 模型接入 | 阿里云百炼 DashScope（qwen）、Ollama 本地模型 |
+| RAG | Markdown 文档读取、Token 切分、关键词增强、PgVector、云端知识库 |
+| 智能体 | ReAct、Tool Calling、多轮对话记忆、SSE |
+| 工具与协议 | SearchAPI、Jsoup、iText、Kryo、Hutool、MCP |
+| 前端 | Vue 3、Vue Router、Axios、EventSource（SSE） |
+| 部署 | Docker、Nginx |
+
+## 快速开始
+
+### 环境要求
+
+- JDK 21、Maven 3.8+
+- Node.js 18+（前端）
+- 可选：Ollama（本地模型）、PostgreSQL + PgVector（向量库）、Docker
+
+### 1. 配置后端
+
+编辑 `src/main/resources/application.yml`：
+
+| 配置项 | 说明 |
+| --- | --- |
+| `spring.ai.dashscope.api-key` | 阿里云百炼 API Key，默认从环境变量 `DASHSCOPE_API_KEY` 读取 |
+| `spring.ai.dashscope.chat.options.model` | 对话模型，默认 `qwen3.7-max` |
+| `spring.ai.ollama.base-url` | Ollama 地址，默认 `http://localhost:11434` |
+| `spring.ai.ollama.chat.model` | 本地模型，默认 `gemma3:1b` |
+| `search-api.api-key` | SearchAPI 搜索密钥，默认从环境变量 `SEARCH_API_KEY` 读取 |
+| `spring.ai.mcp.client.*` | MCP 客户端连接配置（默认注释） |
+| `spring.ai.vectorstore.pgvector.*` | PgVector 配置（默认注释） |
+
+密钥不需要写进代码，推荐通过环境变量注入：
+
+```bash
+# Windows PowerShell
+$env:DASHSCOPE_API_KEY="你的百炼 Key"
+$env:SEARCH_API_KEY="你的 SearchAPI Key"
+
+# macOS / Linux
+export DASHSCOPE_API_KEY=你的百炼Key
+export SEARCH_API_KEY=你的SearchAPIKey
+```
 
-> 作者：[程序员鱼皮](https://yuyuanweb.feishu.cn/wiki/Abldw5WkjidySxkKxU2cQdAtnah)
->
-> 本项目为教学项目，提供完整视频教程 + 文字教程 + 简历写法 + 面试题解 + 答疑服务，帮你提升项目能力，给简历增加亮点！
->
-> ⭐️ 加入项目系列学习：[加入编程导航](https://www.codefather.cn/vip)
+也可以直接在 `application.yml` 中把 `${...}` 占位改成自己的值，但不要提交到公开仓库。
 
+如需启用 PgVector，先启动 PostgreSQL 并安装 vector 扩展，再取消 `vectorstore` 与 `datasource` 注释，按实际地址、账号和维度（默认 1536）填写。
 
-## 项目介绍
+### 2. 启动后端
 
-> 视频介绍：https://www.bilibili.com/video/BV1UoLezKEbm
+```bash
+mvn spring-boot:run
+```
 
-这是一套以 **AI 开发实战** 为核心的项目教程，将通过开发 **AI 恋爱大师应用 + 拥有自主规划能力的超级智能体**，带大家掌握新时代程序员必知必会的 AI 核心概念、AI 实用工具、AI 编程技术、AI 框架原理、AI 调优技巧，大幅增加求职的竞争力！
+- 服务地址：`http://localhost:8123/api`
+- 接口文档：`http://localhost:8123/api/swagger-ui.html`，Knife4j：`http://localhost:8123/api/doc.html`
+- 运行产物：`tmp/`（对话记忆、下载文件、生成的 PDF）
 
-![](https://pic.yupi.icu/1/8052592c-97ce-4568-b82e-6153924a053c.png)
+### 3. 启动前端
 
-`AI 恋爱大师应用` 可以依赖 AI 大模型解决用户的情感问题，支持多轮对话、基于自定义知识库进行问答、自主调用工具和 MCP 服务完成任务，比如调用地图服务获取附近地点并制定约会计划。
+```bash
+cd yu-ai-agent-frontend
+npm install
+npm run dev
+```
 
-![](https://pic.yupi.icu/1/1745225631067-44a111e1-1032-4f1c-bd69-9f08a59a654b.png)
+访问 `http://localhost:5173`，页面包括首页、AI 恋爱大师（`/love-master`）与 AI 超级智能体（`/super-agent`）。前端通过 `EventSource` 直连 `http://localhost:8123/api` 的 SSE 接口。
 
-此外，还会手把手带大家完成基于 ReAct 模式的 `自主规划智能体 YuManus` ，可以利用网页搜索、资源下载和 PDF 生成工具，帮用户制定完整的约会计划并生成文档：
+### 4. 启动图片搜索 MCP（可选）
 
-![](https://pic.yupi.icu/1/1745224663573-04af8f65-2da4-4ef9-8033-a179e703f9c4.png)
+先在 `ImageSearchTool` 中填入 Pexels API Key，然后二选一：
 
-当然，学会这个项目后，你不仅能开发 AI 恋爱大师，而是能灵活开发各种复杂的 AI 应用，尽情发挥自己的想象力吧！
+```bash
+# SSE 方式，默认端口 8127
+cd yu-image-search-mcp-server
+mvn spring-boot:run
+```
 
+```bash
+# stdio 方式：先打包，再由主应用按 mcp-servers.json 启动
+cd yu-image-search-mcp-server
+mvn -DskipTests package
+```
 
+SSE 方式需要在主应用 `application.yml` 中打开 `spring.ai.mcp.client.sse` 配置；stdio 方式使用 `src/main/resources/mcp-servers.json` 中登记的 jar 路径。
 
-## 为什么要带做这个项目？
+## 接口概览
 
-本项目选题新颖、业务真实，区别于增删改查的 “烂大街” 项目，鱼皮会带你实战大量新技术和企业应用场景，用一套实战教程将程序员必知必会的 **AI 技术一网打尽**，帮你成为 AI 时代企业的香饽饽，给你的简历和求职大幅增加竞争力。
+统一前缀 `/api`。
 
-鱼皮给大家讲的都是 **通用的项目开发方法和架构设计套路**，从这个项目中你将学到：
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/ai/love_app/chat/sync` | 同步对话 |
+| GET | `/ai/love_app/chat/sse` | SSE 流式对话（Flux） |
+| GET | `/ai/love_app/chat/server_sent_event` | SSE 流式对话（ServerSentEvent 包装） |
+| GET | `/ai/love_app/chat/sse_emitter` | SSE 流式对话（SseEmitter，3 分钟超时） |
+| GET | `/ai/manus/chat` | 超级智能体流式执行 |
+| GET | `/health/` | 健康检查 |
 
-- 主流 AI 应用平台的使用
-- AI 大模型的 4 种接入方式
-- AI 开发框架（Spring AI + LangChain4j）
-- AI 大模型本地部署
-- Prompt 工程和优化技巧
-- Spring AI 核心特性：如自定义 Advisor、对话记忆、结构化输出
-- RAG 知识库实战、原理和调优技巧
-- PgVector 向量数据库 + 云数据库服务
-- Tool Calling 工具调用实战及原理
-- MCP 模型上下文协议和服务开发
-- AI 智能体 Manus 原理和自主开发
-- AI 服务化和 Serverless 部署上线
-- 各种新概念：如多模态、智能体工作流、A2A 协议、大模型评估等
+对话参数：`message` 为提问内容，`chatId` 为会话标识（用于区分对话记忆）。
 
-举个例子，RAG 核心特性实战及全链路调优：
+## 部署
 
-![](https://pic.yupi.icu/1/1746250760306-3b545556-59df-43a9-b843-b73ec9b5a867.png)
+### 后端镜像
 
-项目还有其他优势：
+```bash
+docker build -t yu-ai-agent .
+docker run -p 8123:8123 -e SPRING_PROFILES_ACTIVE=prod yu-ai-agent
+```
 
-- AI 云平台和编程双端实战，不仅会用 AI 服务，还会自己写！
-- 基于官方文档讲解最新的 AI 技术，细致入微，手撕文档和源码！
-- 分享大量 AI 扩展知识和编程技巧，掌握最佳实践！
+生产配置写在 `application-prod.yml`，数据库与模型密钥建议通过环境变量或挂载配置注入。
 
-鱼皮带你手撕开源框架 OpenManus 的源码：
+### 前端镜像
 
-![](https://pic.yupi.icu/1/ae36dd94-e87e-4dfe-ae31-81a6cc32c9e8.png)
+```bash
+cd yu-ai-agent-frontend
+docker build -t yu-ai-agent-frontend .
+docker run -p 80:80 yu-ai-agent-frontend
+```
 
-此外，还能学会很多作图、思考问题、对比方案的方法，提升排查问题、自主解决 Bug 的能力。
+`nginx.conf` 已配置将 `/api/` 反向代理到 `host.docker.internal:8123`，并关闭代理缓冲以支持 SSE。部署到服务器时把代理地址改为实际后端地址。
 
+## 常见问题
 
+**调用模型报 401 / 鉴权失败**
+检查 `spring.ai.dashscope.api-key` 是否为自己的有效密钥，模型名称是否在当前账号权限内。
 
-### 鱼皮系列项目优势
+**前端收不到流式消息**
+确认后端已启动、端口 8123 可访问；SSE 经过 Nginx 时需关闭 `proxy_buffering`，并适当调大 `proxy_read_timeout`。
 
-鱼皮的原创项目以 **实战** 为主，用 **全程直播** 的方式 **从 0 到 1** 带做，从需求分析、技术选型、项目设计、项目初始化、Demo 编写、前后端开发实现、项目优化、部署上线等，每个环节我都 **从理论到实践** 给大家讲的明明白白、每个细节都不放过！
+**恋爱大师回答没有引用知识库**
+本地 RAG 需要 `document/` 下的 Markdown 文件；PgVector 方案需先启动数据库并写入向量数据。
 
-比起看网上的教程学习，鱼皮项目系列的优势：从学知识 => 实践项目 => 复习笔记 => 项目答疑 => 简历写法 => 面试题解的一条龙服务：
+**智能体只回复不调用工具**
+确认工具已注册（`ToolRegistration`）且模型支持 Tool Calling；可在日志中查看工具调用请求与结果。
 
-![](https://pic.yupi.icu/1/1714011299057-cb31704a-6c33-410f-888d-74c2d7e1c6e4.png)
+**MCP 服务连接失败**
+SSE 方式先启动 MCP 服务（8127）再启动主应用；stdio 方式确认 jar 已打包且 `mcp-servers.json` 路径正确。
 
-编程导航已有 **10 多套项目教程！**每个项目的学习重点不同，几乎全都是前端 + 后端的 **全栈项目** 。
-
-可以看看大家的真实评价，很多小伙伴通过跟我做项目，提升了技术并拿到了 offer！
-
-![](https://pic.yupi.icu/1/image-20250422160549546.png)
-
-往期项目介绍视频：[https://bilibili.com/video/BV1YvmbYbEgS](https://www.bilibili.com/video/BV1YvmbYbEgS/)
-
-
-## 项目功能梳理
-
-项目中，我们将开发一个 AI 恋爱大师应用、一个拥有自主规划能力的超级智能体，以及一系列工具和 MCP 服务。
-
-具体需求如下：
-
-- AI 恋爱大师应用：用户在恋爱过程中难免遇到各种难题，让 AI 为用户提供贴心情感指导。支持多轮对话、对话记忆持久化、RAG 知识库检索、工具调用、MCP 服务调用。
-- AI 超级智能体：可以根据用户的需求，自主推理和行动，直到完成目标。
-- 提供给 AI 的工具：包括联网搜索、文件操作、网页抓取、资源下载、终端操作、PDF 生成。
-- AI MCP 服务：可以从特定网站搜索图片。
-
-![](https://github.com/user-attachments/assets/a2332c85-e659-412c-8d9e-b6476d98c97e)
-
-
-
-
-## 用哪些技术？
-
-项目以 Spring AI 开发框架实战为核心，涉及到多种主流 AI 客户端和工具库的运用。
-
-- Java 21 + Spring Boot 3 框架
-- ⭐️ Spring AI + LangChain4j
-- ⭐️ RAG 知识库
-- ⭐️ PGvector 向量数据库
-- ⭐ Tool Calling 工具调用 
-- ⭐️ MCP 模型上下文协议
-- ⭐️ ReAct Agent 智能体构建
-- ⭐️ Serverless 计算服务
-- ⭐️ AI 大模型开发平台百炼
-- ⭐️ Cursor AI 代码生成
-- ⭐️ SSE 异步推送
-- 第三方接口：如 SearchAPI / Pexels API
-- Ollama 大模型部署
-- 工具库如：Kryo 高性能序列化 + Jsoup 网页抓取 + iText PDF 生成 + Knife4j 接口文档
-
-
-RAG 核心特性实战：
-
-![RAG 核心特性实战](https://pic.yupi.icu/1/1745224085267-57afea3b-2de9-44a0-8f53-49e338c0e6b9.png)
-
-项目架构设计图：
-
-![AI 智能体架构图](https://pic.yupi.icu/1/AI%E6%99%BA%E8%83%BD%E4%BD%93%E6%9E%B6%E6%9E%84%E5%9B%BE.png)
-
-
-## 第一期免费看
-
-第一期是公开讲解，给大家介绍项目背景、项目功能、技术选型、架构设计、教程计划等。
-
-视频地址：https://www.bilibili.com/video/BV1Eq5DzcE9o
-
-
-## 加入项目学习
-
-编程导航已有 **10 多套项目教程！** 每个项目的学习重点不同，几乎全都是前端 + 后端的 **全栈** 项目 。
-
-![](https://pic.yupi.icu/1/image-20250120113601323-20250422160856617.png)
-
-欢迎加入 [编程导航](https://mp.weixin.qq.com/s/I1oD6pAaWBvGLyFDT9AgvA?token=1925632390&lang=zh_CN)，加入后不仅可以全程跟学本项目，往期 [10+ 套原创项目教程](https://mp.weixin.qq.com/s/omIazLMQlTo9M3jFFH7NzQ?token=70787607&lang=zh_CN) 也都可以无限回看。还能享受更多原创技术资料、学习和求职指导、上百场面试回放视频，开启你的编程起飞之旅~
-
-🧧 助力新项目学习，给大家发放 **限时编程导航优惠券**，扫码即可领券加入。加入三天内不满意可全额退款，欢迎加入体验，名额有限，速来学习！
-
-<img width="404" alt="image" src="https://github.com/user-attachments/assets/56411098-b60e-4267-8ba2-4ebc5d416afc" />
-
-
-1 天不到 1 块钱，绝对是对自己最值的投资！成为编程导航会员后，可以解锁 10 多套项目的教程和资料，PC 网站和 APP 都可以学习，如图：
-
-![](https://pic.yupi.icu/1/image-20250120113756426-20250422160856746.png)
-
-## 准备工作
-
-### AI 基础知识
-
-请先观看《程序员鱼皮 AI 指南》，了解 AI 基础知识和学习路线，后续在项目中实战时会有个大致的印象，便于学习理解。
-
-⭐️ 推荐观看视频版：[https://www.bilibili.com/video/BV1i9Z8YhEja](https://www.bilibili.com/video/BV1i9Z8YhEja/)
-
-文字版：https://www.codefather.cn/course/1907378983347892226
-
-### 新建代码仓库
-
-利用 GitHub 搭建开源代码仓库，点 star 的都是精神股东
-
-代码仓库：https://github.com/liyupi/yu-ai-agent
-
-### AI 学习资源
-
-建议大家在学习 AI 项目的过程中，持续阅读 AI 大模型相关的面试题，巩固知识点。这块鱼皮已经帮大家拿捏了，我们的程序员面试刷题神器面试鸭搞了个 [AI 大模型面试题库](https://www.mianshiya.com/bank/1906189461556076546)，建议没事就阅读一些题目来学习学习。
-
-![](https://pic.yupi.icu/1/1745394632244-f7bd4196-78c7-48ad-af8f-c0319bf8c17a.png)
-
-而且由于 AI 技术日新月异，建议大家平时多关注 AI 相关的资讯动态，比如 [鱼皮开源的 AI 知识库](https://github.com/liyupi/ai-guide)，汇总了热门的 AI 大模型和工具，比如 Deepseek 使用指南、提示词技巧分享、知识干货、应用场景、AI 变现、行业资讯、教程资源等一系列内容，帮助你快速掌握 AI 技术，走在时代前沿。
-
-![](https://pic.yupi.icu/1/1745385315485-1ca9123b-eb99-4e47-a44e-675b06b307d9.png)
-
-## 学习大纲
-
-第 1 期：项目总览
-
-- 项目介绍
-- 项目优势
-- 项目功能梳理
-- 技术选型
-- 架构设计
-- AI 学习路线
-
-- - AI 应用平台的使用（Dify）
-  - AI 常用工具
-  - AI 编程技巧
-  - AI 编程技术
-
-- 学习大纲
-
-
-
-第 2 期：AI 大模型接入
-
-- AI 大模型概念
-- 接入 AI 大模型（3 种方式）
-- 后端项目初始化
-- 程序调用 AI 大模型（4 种方式）
-- 本地部署 AI 大模型
-- Spring AI 调用本地大模型
-
-
-
-第 3 期：AI 应用开发
-
-- Prompt 工程概念
-- Prompt 优化技巧
-- AI 恋爱大师应用需求分析
-- AI 恋爱大师应用方案设计
-- Spring AI ChatClient / Advisor / ChatMemory 特性
-- 多轮对话 AI 应用开发
-- Spring AI 自定义 Advisor
-- Spring AI 结构化输出 - 恋爱报告功能
-- Spring AI 对话记忆持久化
-- Spring AI Prompt 模板特性
-- 多模态概念和开发
-
-
-
-第 4 期：RAG 知识库基础
-
-- AI 恋爱知识问答需求分析
-- RAG 概念（重点理解核心步骤）
-- RAG 实战：Spring AI + 本地知识库
-- RAG 实战：Spring AI + 云知识库服务
-
-
-
-第 5 期：RAG 知识库进阶
-
-- RAG 核心特性
-
-- - 文档收集和切割（ETL）
-  - 向量转换和存储（向量数据库）
-  - 文档过滤和检索（文档检索器）
-  - 查询增强和关联（上下文查询增强器）
-
-- RAG 最佳实践和调优
-- 检索策略
-- 大模型幻觉
-
-
-
-第 6 期：工具调用
-
-- 工具概念
-- Spring AI 工具开发
-- 主流工具开发
-
-- - 文件操作
-  - 联网搜索
-  - 网页抓取
-  - 终端操作
-  - 资源下载
-  - PDF 生成
-
-- 工具进阶知识（原理和高级特性）
-
-
-
-第 7 期：MCP
-
-- MCP 概念
-- 使用 MCP（3 种方式）
-- Spring AI MCP 开发模式
-- Spring AI MCP 开发实战 - 图片搜索 MCP
-- MCP 开发最佳实践
-- 部署 MCP
-- MCP 安全问题
-
-
-
-第 8 期：AI 智能体构建
-
-- AI 智能体概念
-- 智能体实现关键
-- 使用 AI 智能体（2 种方式）
-- 自主规划智能体介绍
-- OpenManus 实现原理
-- 自主实现 Manus 智能体
-- 智能体工作流
-
-
-
-第 9 期：AI 服务化
-
-- AI 应用接口开发（SSE）
-- AI 智能体接口开发
-- AI 生成前端代码
-- AI 服务 Serverless 部
-
+**Ollama 连接失败**
+执行 `ollama pull gemma3:1b` 并确认 `http://localhost:11434` 可访问。
